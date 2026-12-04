@@ -304,8 +304,9 @@ class wcdLibrary {
         this.topCP = parent;
         let safeGuard = 0;
         let succeed = true;
+        let env = 'nexus';
 
-        while (this.topCP.location.href.indexOf('controlpanel.aspx') == -1) {
+        while (this.topCP.location.href.indexOf('controlpanel.aspx') == -1 && this.topCP.location.href.indexOf('ui/tabs') == -1) {
             if (safeGuard >= 10) {
                 succeed = false;
                 break;
@@ -314,10 +315,18 @@ class wcdLibrary {
             this.topCP = this.topCP.parent;
         }
 
+        if (this.topCP.location.href.indexOf('controlpanel.aspx') > -1) env = 'onprem';
+
         if (succeed) {
-            this.username = this.topCP.document.querySelector('#htmlUsername').innerText;
-            this.positionname = this.topCP.document.querySelector('#role-switcher').innerText;
-            this.incidentname = this.topCP.document.querySelector('#incident-switcher').innerText;
+            if (env == 'onprem') {
+                this.username = this.topCP.document.querySelector('#htmlUsername').innerText;
+                this.positionname = this.topCP.document.querySelector('#role-switcher').innerText;
+                this.incidentname = this.topCP.document.querySelector('#incident-switcher').innerText;
+            } else {
+                this.username = sessionStorage.key(0).split('_')[1];
+                this.positionname = this.topCP.document.querySelector('.MuiAvatar-root').parentElement.getAttribute('aria-label').split('  ');
+                this.incidentname = this.topCP.document.querySelector('.MuiAvatar-root').parentElement.getAttribute('aria-label').split('  ');
+            }
         } else {
             this.username = 'PDF';
             this.positionname = 'PDF';
