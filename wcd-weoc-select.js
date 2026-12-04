@@ -1,8 +1,9 @@
 class wcdSelect {
-    constructor({select = false, search = false, placeholder = false, noClear = false, ddid = false, ddInputAttr = false}) {
+    constructor({select = false, search = false, placeholder = false, noClear = false, ddid = false, ddInputAttr = false, groupable = false, custom = false, onCustom = false}) {
         const eleSelect = select;
         const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value') || {};
         const selectedIndexDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex') || {};
+        if (onCustom) this.onCustom = () => Promise.resolve().then(window[onCustom], () => { });
 
         Object.defineProperty(eleSelect, 'selectedIndex', {
             configurable: true,
@@ -62,6 +63,9 @@ class wcdSelect {
         
         this.active = false;
         this.search = search;
+        this.custom = custom;
+        this.groupable = groupable;
+        console.log(groupable);
         this.ddid = ddid;
         this.ddInputAttr = ddInputAttr;
         this.select = select;
@@ -77,15 +81,35 @@ class wcdSelect {
         this.valueWrapper.classList.add('wcd-select-value-wrapper');
         this.valueWrapper.classList.add(...this.select.classList);
         this.value = document.createElement('div');
-        let selectedOptions = this.select.querySelectorAll('option[selected]');
         let hasEmpty = false;
+        this.originalValue = false;
+        this.originalMatches = false;
+        if (this.select.hasAttribute('value') && this.select.getAttribute('value') != '') {
+            this.originalValue = this.select.getAttribute('value');
+        }
         this.select.querySelectorAll('option').forEach(option=> {
+            if (!!this.originalValue) {
+                let pseudoVal = option.innerText;
+                if (option.hasAttribute('value')){
+                    pseudoVal = option.value;
+                }
+                if (pseudoVal == this.originalValue){
+                    this.originalMatches = true;
+                }
+            }
             if (option.hasAttribute('value') && !option.value && !!option.innerText && this.filter) {
                 this.hasDefaultText = option.innerText;
             } else if (!option.value && !option.innerText) {
                 hasEmpty = option;
             }
         });
+        if (!!this.originalValue && !this.originalMatches) {
+            let curValueOption = document.createElement("option");
+            curValueOption.innerText = this.originalValue;
+            curValueOption.setAttribute('selected', '');
+            this.select.prepend(curValueOption);
+        }
+        let selectedOptions = this.select.querySelectorAll('option[selected]');
         if (!!this.hasDefaultText && hasEmpty) {
             hasEmpty.remove();
             hasEmpty = true;
@@ -124,6 +148,22 @@ class wcdSelect {
         this.menu.classList.add('wcd-menu');
         this.options = [];
         this.multiple = this.select.multiple;
+        this.valueCustom = document.createElement('div');
+        this.valueCustom.innerText = '+Add';
+        this.valueCustom.classList.add('btn','btn-primary');
+        this.valueCustom.style.position = "absolute";
+        this.valueCustom.style.display = "none";
+        this.valueCustom.style.top = "0";
+        this.valueCustom.style.right = "0";
+
+        if (custom) {
+            this.custom = document.createElement('input');
+            this.custom.classList.add('form-control');
+            this.custom.setAttribute("name",this.select.getAttribute("name"));
+            this.custom.setAttribute("placeholder", "Type Custom Option");
+            this.custom.setAttribute("required",this.select.getAttribute("required"));
+            this.custom.value = this.select.value;
+        }
 
         select.before(this.wrapper);
         this.wrapper.appendChild(select);
@@ -134,11 +174,20 @@ class wcdSelect {
         this._onValueClearClick = (event) => {
             this.select.value = '';
         };
+        this._onValueCustomClick = (event) => {
+            this.wrapper.before(this.custom);
+            this.wrapper.remove();
+            if (this.onCustom) this.onCustom();
+            this.custom.focus();
+        };
         this.valueClear.addEventListener('click', this._onValueClearClick);
+        this.valueCustom.addEventListener('click', this._onValueCustomClick);
         this.wrapper.appendChild(this.valueWrapper);
+        this.wrapper.appendChild(this.valueCustom);
         if (search) {
             this.search = document.createElement('div');
             this.search.classList.add('search');
+            this.search.style.zIndex = 10;
             this.drop.appendChild(this.search);
         }
         this.drop.appendChild(this.menu);
@@ -181,8 +230,7 @@ class wcdSelect {
                     }
 
                     if (shouldToggle) {
-                        console.log('should toggle', option);
-                            this.selectOption(option, false);
+                        this.selectOption(option, false);
                     }
                 }
             });
@@ -212,6 +260,7 @@ class wcdSelect {
         this.readonly = (this.select.hasAttribute('readonly') && this.select.getAttribute('readonly') != 'false');
         this.disabled = ((this.select.hasAttribute('disabled') && this.select.getAttribute('disabled') != 'false') || this.select.disabled == true);
         this.required = ((this.select.hasAttribute('required') && this.select.getAttribute('required') != 'false') || this.select.required == true);
+        this.groupable = (!!(this.select.dataset.group) ? this.select.dataset.group : false);
 
         if (this.disabled) {
             this.valueWrapper.classList.add('disabled');
@@ -231,6 +280,21 @@ class wcdSelect {
                 this.valueClear.style.display = '';
             }
         }
+        if (this.custom) {
+
+        }
+    }
+
+    showHideClear() {
+        if (this.required || this.readonly || this.disabled || (this.filter && !this.hasDefaultText) || this.noClear) {
+            this.valueClear.style.setProperty('display', 'none', 'important');
+        } else {
+            if (this.select.value == '') {
+                this.valueClear.style.setProperty('display', 'none', 'important');
+            } else {
+                this.valueClear.style.display = '';
+            }
+        }
     }
 
     refreshSearch() {
@@ -240,7 +304,7 @@ class wcdSelect {
         } else {
             let searchElement = this.search;
             let container = this.menu;
-            let targetSelector = '.option-wrapper';
+            let targetSelector = '.group-wrapper';
             let subTargetSelector = '.option';
             let dataAttributes = ['value'];
             if (!!searchElement && targetSelector) {
@@ -325,6 +389,7 @@ class wcdSelect {
         this.menu.innerHTML = '';
         this.options = [];
         const frag = document.createDocumentFragment();
+
         this.select.querySelectorAll('option').forEach((option, ind) => {
             let opVal = (option.hasAttribute('value')) ? option.value : option.innerText;
             if (!!opVal) {
@@ -332,6 +397,7 @@ class wcdSelect {
                     text: option.innerText,
                     selected: false,
                     disabled: option.disabled,
+                    group: !!(option.dataset.group) ? option.dataset.group : false,
                     alias: !!(option.dataset.wcdAlias) ? option.dataset.wcdAlias : false
                 };
                 objOption.value = opVal;
@@ -356,7 +422,25 @@ class wcdSelect {
 
                     objOption.wrapper.appendChild(objOption.element);
                     objOption.wrapper.appendChild(objOption.icon);
-                    frag.appendChild(objOption.wrapper);
+                    if (this.groupable) { //select is groupable
+                        let groupName = "Other";
+                        if (objOption.group) { //has group
+                            groupName = objOption.group;
+                        }
+                        let groupWrapper = frag.querySelector('div.group-wrapper[data-group="'+groupName+'"]');
+                        if (!groupWrapper) {
+                            groupWrapper = document.createElement('div');
+                            groupWrapper.classList.add('group-wrapper','floating');
+                            groupWrapper.dataset.group = groupName;
+                            let groupLabel = document.createElement('label');
+                            groupLabel.innerText = groupName;
+                            groupWrapper.appendChild(groupLabel);
+                            frag.appendChild(groupWrapper);
+                        }
+                        groupWrapper.appendChild(objOption.wrapper);
+                    } else {
+                        frag.appendChild(objOption.wrapper);
+                    }
                 }
                 this.options.push(objOption);
             } else if (option.hasAttribute('value') && !option.value && !!option.innerText) {
@@ -443,6 +527,8 @@ class wcdSelect {
         if (this.active) {
             this.active = false;
             this.drop.style.setProperty('display', 'none', 'important');
+            this.valueCustom.style.setProperty('display', 'none', 'important');
+            this.showHideClear();
             this.wrapper.classList.remove('select-active');
         } else {
             if (!this.readonly) {
@@ -459,9 +545,12 @@ class wcdSelect {
                 }
 
                 this.drop.style.display = '';
+                this.valueCustom.style.setProperty('display', '');
+                this.valueClear.style.setProperty('display', 'none', 'important');
             }
             this.active = true;
             this.wrapper.classList.add('select-active');
+            this.search.firstChild.focus();
         }
     }
 
@@ -565,6 +654,9 @@ if (typeof wcd != 'undefined') {
                 wcd.select.entities.push(new wcdSelect({
                     select: select,
                     search: (!!select.dataset.wcdSearchable || select.classList.contains('wcd-searchable')),
+                    groupable: (!!select.dataset.wcdGroupable || select.classList.contains('wcd-groupable')),
+                    custom: (!!select.dataset.wcdCustom || select.classList.contains('wcd-custom')),
+                    onCustom: (select.dataset.wcdOnCustom),
                     placeholder: (!!select.dataset.wcdPlaceholder) ? select.dataset.wcdPlaceholder : (!!select.title) ? select.title : false,
                     noClear: (!!select.dataset.wcdNoclear || !!select.classList.contains('wcd-noclear'))
                 }));
@@ -584,6 +676,9 @@ if (typeof wcd != 'undefined') {
             new wcdSelect({
                 select: select,
                 search: (!!select.dataset.wcdSearchable || select.classList.contains('wcd-searchable')),
+                groupable: (!!select.dataset.wcdGroupable || select.classList.contains('wcd-groupable')),
+                custom: (!!select.dataset.wcdCustom || select.classList.contains('wcd-custom')),
+                onCustom: (select.dataset.wcdOnCustom),
                 placeholder: (!!select.dataset.wcdPlaceholder) ? select.dataset.wcdPlaceholder : (!!select.title) ? select.title : false,
                 noClear: (!!select.dataset.wcdNoclear || !!select.classList.contains('wcd-noclear')),
                 ddid: (!!select.dataset.wcdDdid)
