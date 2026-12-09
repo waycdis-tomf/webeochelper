@@ -324,8 +324,10 @@ class wcdLibrary {
                 this.incidentname = this.topCP.document.querySelector('#incident-switcher').innerText;
             } else {
                 this.username = sessionStorage.key(0).split('_')[1];
-                this.positionname = this.topCP.document.querySelector('.MuiAvatar-root').parentElement.getAttribute('aria-label').split('  ');
-                this.incidentname = this.topCP.document.querySelector('.MuiAvatar-root').parentElement.getAttribute('aria-label').split('  ');
+                this.positionname = "";
+                this.incidentname = "";
+                //this.positionname = this.topCP.document.querySelector('.MuiAvatar-root').parentElement.getAttribute('aria-label').split('  ');
+                //this.incidentname = this.topCP.document.querySelector('.MuiAvatar-root').parentElement.getAttribute('aria-label').split('  ');
             }
         } else {
             this.username = 'PDF';

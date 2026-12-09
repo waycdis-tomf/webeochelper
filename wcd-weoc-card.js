@@ -1,10 +1,6 @@
 class WcdListCard {
-
-    constructor() {
-        // Check if an <table> element exists with the '.wcdConvertCard' class.
-        if (document.querySelectorAll('.wcdConvertCard').length > 0) {
-            this.createCardTable(document.querySelector('.wcdConvertCard'));
-        }
+    constructor({tableElement = false}) {
+        if (tableElement) this.createCardTable(tableElement)
     }
 
     createCardTable(table) {
@@ -19,7 +15,7 @@ class WcdListCard {
     createDivWrapper(table) {
         const divWrapper = document.createElement('div');
         divWrapper.id = 'div-card-wrapper';
-        divWrapper.classList.add('d-none', 'mb-3', 'mt-3', 'ms-3', 'me-3');
+        divWrapper.classList.add('d-none', 'm-3');
         return table.parentNode.insertBefore(divWrapper, table);
     }
 
@@ -52,8 +48,9 @@ class WcdListCard {
         tbody.querySelectorAll('tr').forEach((tr) => {
             // Create data row.
             const divDataRow = document.createElement('div');
-            divDataRow.classList.add('row', 'data-row', 'border-start', 'border-end', 'border-bottom');
-            tr.querySelectorAll('td:not(.wcdConvertCardExclude)').forEach((td) => {
+            divDataRow.classList.add('row', 'data-row', 'border');
+            let allTds = tr.querySelectorAll('td:not(.wcdConvertCardExclude)');
+            allTds.forEach((td, ind) => {
                 // Adding data row columns    
                 const divDataRowCol = document.createElement('div');
                 if (td.classList.contains('click-exclude')) { // Action buttons/links/icons (i.e. details, edit, delete, etc).
@@ -63,10 +60,15 @@ class WcdListCard {
                     }
                     divDataRow.appendChild(divDataRowCol);
                 } else {
-                    divDataRowCol.classList.add('col', 'py-1');
-                    const spanDataRowLabel = document.createElement('span');
+                    divDataRowCol.classList.add('col-md', 'py-1', 'floating');
+                    if (allTds.length - 1 == ind) {
+                        divDataRowCol.classList.add('col');
+                    } else {
+                        divDataRowCol.classList.add('col-6');
+                    }
+                    const spanDataRowLabel = document.createElement('label');
                     const spanDataRowData = document.createElement('span');
-                    spanDataRowLabel.classList.add('fw-bold', 'me-2');
+                    spanDataRowLabel.classList.add('fw-bold', 'me-2', 'd-block' ,'d-md-none');
                     spanDataRowLabel.textContent = td.getAttribute('data-wcdspread_label');
                     while (td.firstChild) {
                         spanDataRowData.appendChild(td.firstChild);
@@ -82,3 +84,24 @@ class WcdListCard {
     }
     
 }
+
+wcd.addMod({
+    id: "card",
+    name: "WAYCDIS Card",
+    entities: [],
+    version: "0.1",
+
+    addTables(element = document) {
+        element.querySelectorAll('table.wcdConvertCard').forEach(table => {
+            wcd.select.entities.push(new WcdListCard({
+                tableElement: table
+            }));
+        });
+    }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+    if (!!wcd.modules.card) {
+        wcd.modules.card.addTables();
+    }
+});

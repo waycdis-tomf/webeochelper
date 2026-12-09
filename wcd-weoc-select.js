@@ -304,7 +304,7 @@ class wcdSelect {
         } else {
             let searchElement = this.search;
             let container = this.menu;
-            let targetSelector = '.group-wrapper';
+            let targetSelector = '.option-wrapper';
             let subTargetSelector = '.option';
             let dataAttributes = ['value'];
             if (!!searchElement && targetSelector) {
