@@ -163,11 +163,13 @@ class wcdModal {
         this.validate = validate;
         this.cancelFunction = cancelFunction;
         this.buttons = [];
+        this.body = document.createElement('div');
+        this.bodyForm = document.createElement('form');
+        this.body.appendChild(this.bodyForm);
         if (body.constructor == String) {
-            this.body = document.createElement('div');
-            this.body.innerHTML = body;
+            this.bodyForm.innerHTML = body;
         } else {
-            this.body = body;
+            this.bodyForm.appendChild(body);
         }
         this.body.classList.add('modal-body');
         
@@ -267,7 +269,8 @@ class wcdModal {
                 return false;
             } else {
                 await buttonFunction();
-                this.state.resolve({ button: text, data: wcd.getFormData(this.body) });
+                let bodyElement = this.body;
+                this.state.resolve({ button: text, data: wcd.getFormData(bodyElement), body: bodyElement });
                 this.bsModal.hide();
             }
         });
@@ -300,6 +303,7 @@ class wcdLibrary {
         this.tableid = queryParams.tableid;
         this.uvid = queryParams.uvid;
         this.incidentid = queryParams.incidentid;
+        this.asyncRequests = [];
 
         this.topCP = parent;
         let safeGuard = 0;
@@ -383,6 +387,47 @@ class wcdLibrary {
             } else {
                 return value;
             }
+        });
+    }
+
+    getAttachmentData(href) {
+        return new Promise((resolve, reject) => {
+            let attachObject = {};
+            
+            if (href.includes('&') && href.includes('=') && href.includes('?')) {
+                let arrParams = href.split('?');
+                arrParams = arrParams[1].split('&');
+                arrParams.forEach(value=> {
+                    if (value.split('=')[0] == 'fileid') {
+                        attachObject.fileID = value.split('=')[1];
+                    }
+                });
+                attachObject.url = href;
+            } else {
+                attachObject.fileID = wcd.originalData[href];
+                attachObject.url = 'boardfile.aspx?fileid=' + attachObject.fileID + '&tableid=' + wcd.tableid + '&fieldname=' + href + '&viewid=' + wcd.viewid + '&dataid=' + wcd.dataid;
+            }
+            
+            this.httpCall({
+                type: 'HEAD',
+                url: attachObject.url
+            }).then(response=> {
+                let content = response.getResponseHeader('Content-Disposition').replaceAll('"', '').replaceAll("'", "").split(';');
+                let type = response.getResponseHeader('Content-Type');
+                content.some(item=> {
+                    if (item.indexOf('=') > -1) {
+                        let prop = item.split('=')[0].trim();
+                        let value = item.split('=')[1].trim();
+                        if (prop == 'filename') {
+                            attachObject.fileName = value;
+                            return true;
+                        }
+                    }
+                });
+                attachObject.fileType = type;
+            
+                resolve(attachObject);
+            });
         });
     }
 
@@ -538,6 +583,8 @@ class wcdLibrary {
                 }
                 if (!dataObject[formElement.name] && value !== 'file') {
                     dataObject[formElement.name] = value;
+                } else if (!!dataObject[formElement.name] && value !== 'file' && !!value) {
+                    dataObject[formElement.name] += `,${value}`;
                 }
             }
         });
@@ -545,12 +592,21 @@ class wcdLibrary {
         return { fields: dataObject, files: objFiles };
     }
 
+    getChangedArrayValues(arrPrior = [], arrCurrent = []) {
+        let changes = {
+            addedValues: arrCurrent.filter(item => !arrPrior.includes(item))
+        };
+        changes.removedValues = arrPrior.filter(item => !arrCurrent.includes(item));
+
+        return {changes};
+    }
+
     //Gets values that are different from originalData from the formdata handed to it
-    getChangedValues(formData = this.getFormData(document.querySelector('body'))) {
+    getChangedValues(formData = this.getFormData(document.querySelector('body')), currentData = this.originalData) {
         let dataObject = {};
-        Object.keys(this.originalData.fields).forEach(key => {
+        Object.keys(currentData.fields).forEach(key => {
             if (!!formData.fields[key]) {
-                let value = this.originalData.fields[key];
+                let value = currentData.fields[key];
                 if ((formData.fields[key] && (formData.fields[key] != value || this.dataid == 0))) {
                     dataObject[key] = formData.fields[key];
                     delete formData.fields[key];
@@ -567,7 +623,7 @@ class wcdLibrary {
             }
         });
         Object.keys(formData.fields).forEach(key => {
-            if ((formData.fields[key] != this.originalData.fields[key])) {
+            if ((formData.fields[key] != currentData.fields[key])) {
                 dataObject[key] = formData.fields[key];
             }
         })
@@ -582,9 +638,10 @@ class wcdLibrary {
         user = false,
         pass = false,
         contentType = false,
-        headers = false
+        headers = false,
+        dom = false
     } = {}) {
-        return new Promise((resolve, reject) => {
+        let call = new Promise((resolve, reject) => {
             try {
                 let xhr = new XMLHttpRequest();
                 if (user) {
@@ -599,6 +656,8 @@ class wcdLibrary {
                         xhr.setRequestHeader(key, headers[key]);
                     }
                 }
+
+                if (dom) xhr.responseType = "document";
 
                 xhr.onload = () => {
                     if (xhr.status >= 200 && xhr.status < 300) {
@@ -626,6 +685,8 @@ class wcdLibrary {
             }
 
         });
+        this.asyncRequests.push(call);
+        return call;
     }
 
     async apiCall({ endpoint, data = false, filter = false, attachment = false, dataProp = true, headers = {} } = {}) {
@@ -715,12 +776,9 @@ class wcdLibrary {
                 let response = await this.httpCall({
                     type: 'GET',
                     url: this.bdURL + '?' + objURLQS,
-                    contentType: 'application/x-www-form-urlencoded'
+                    dom: true
                 });
-                let mainHTML = response.responseText.split('</' + 'head>')[1];
-                mainHTML.replace('</' + 'html>', '');
-                let newDocument = document.createElement('div');
-                newDocument.innerHTML = mainHTML;
+                let newDocument = response.responseXML;
                 if (elementID.constructor == String) {
                     elementID = [elementID];
                 }
@@ -728,15 +786,23 @@ class wcdLibrary {
                     let newElement = newDocument.querySelector('#' + id);
                     let oldElement = document.querySelector('#' + id);
                     let oldParent = oldElement.parentNode;
-                    oldElement.outerHTML = newElement.outerHTML;
+                    oldElement.insertAdjacentElement('beforebegin', newElement);
+                    oldElement.remove();
+                    //oldElement.outerHTML = newElement.outerHTML;
                     if (!!wcd.files) {
                         wcd.files.addFiles(oldParent.querySelector('#' + id));
                     }
+                    if (!!wcd.select) {
+                        wcd.select.addSelects(oldParent.querySelector('#' + id));
+                    }
+                    console.log('Finished Reload.');
                 });
-                return Promise.resolve();
+                return Promise.resolve(true);
             } catch (e) {
-                return Promise.reject('Failed to load page.');
+                return Promise.reject('Failed to load page. ' + e);
             }
+        } else {
+            return Promise.reject('No ID specified. ' + e);
         }
     }
 

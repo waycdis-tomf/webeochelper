@@ -3,7 +3,11 @@ class wcdSelect {
         const eleSelect = select;
         const valueDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value') || {};
         const selectedIndexDescriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex') || {};
-        if (onCustom) this.onCustom = () => Promise.resolve().then(window[onCustom], () => { });
+        if (onCustom) {
+            this.onCustom = () => Promise.resolve().then(window[onCustom], () => { });
+        } else {
+            this.onCustom = false;
+        }
 
         Object.defineProperty(eleSelect, 'selectedIndex', {
             configurable: true,
@@ -65,15 +69,17 @@ class wcdSelect {
         this.search = search;
         this.custom = custom;
         this.groupable = groupable;
-        console.log(groupable);
         this.ddid = ddid;
         this.ddInputAttr = ddInputAttr;
         this.select = select;
         this.filter = false;
         this.noClear = noClear;
+        this.list = false;
         this.hasDefaultText = false;
         this.addedEmpty = false;
         if (this.select.querySelector('option[data-hash]')) this.filter = true;
+        if (this.select.hasAttribute('list')) this.list = true;
+        if (this.select.hasAttribute('defaulttext') && !!this.select.getAttribute('defaulttext')) this.hasDefaultText = true;
         this.placeholder = placeholder;
         this.wrapper = document.createElement('div');
         this.wrapper.classList.add('wcd-select-wrapper');
@@ -81,7 +87,7 @@ class wcdSelect {
         this.valueWrapper.classList.add('wcd-select-value-wrapper');
         this.valueWrapper.classList.add(...this.select.classList);
         this.value = document.createElement('div');
-        let hasEmpty = false;
+        this.hasEmpty = false;
         this.originalValue = false;
         this.originalMatches = false;
         if (this.select.hasAttribute('value') && this.select.getAttribute('value') != '') {
@@ -97,10 +103,10 @@ class wcdSelect {
                     this.originalMatches = true;
                 }
             }
-            if (option.hasAttribute('value') && !option.value && !!option.innerText && this.filter) {
+            if (option.hasAttribute('value') && !option.value && !!option.innerText && (this.filter || (this.hasDefaultText && option.innerText == this.select.getAttribute('defaulttext')))) {
                 this.hasDefaultText = option.innerText;
             } else if (!option.value && !option.innerText) {
-                hasEmpty = option;
+                this.hasEmpty = option;
             }
         });
         if (!!this.originalValue && !this.originalMatches) {
@@ -110,21 +116,22 @@ class wcdSelect {
             this.select.prepend(curValueOption);
         }
         let selectedOptions = this.select.querySelectorAll('option[selected]');
-        if (!!this.hasDefaultText && hasEmpty) {
-            hasEmpty.remove();
-            hasEmpty = true;
+        if (!!this.hasDefaultText && this.hasEmpty) {
+            this.hasEmpty.remove();
+            this.hasEmpty = true;
         }
         let arrTextValue = [];
-        if (!hasEmpty && !this.hasDefaultText && this.placeholder) {
+        if (!this.hasEmpty && !this.hasDefaultText && this.placeholder) {
             let mockOption = document.createElement('option', {value: ''});
             this.select.prepend(mockOption);
             this.addedEmpty = true;
         }
         if (selectedOptions.length > 0) {
             selectedOptions.forEach(option=> {
-                arrTextValue.push(option.innerText);
+                if (!!option.innerText) arrTextValue.push(option.innerText);
             });
-        } else {
+        }
+        if (arrTextValue.length == 0) {
             this.select.value = '';
             if (!!this.placeholder) {
                 arrTextValue.push(this.placeholder);
@@ -148,15 +155,15 @@ class wcdSelect {
         this.menu.classList.add('wcd-menu');
         this.options = [];
         this.multiple = this.select.multiple;
-        this.valueCustom = document.createElement('div');
-        this.valueCustom.innerText = '+Add';
-        this.valueCustom.classList.add('btn','btn-primary');
-        this.valueCustom.style.position = "absolute";
-        this.valueCustom.style.display = "none";
-        this.valueCustom.style.top = "0";
-        this.valueCustom.style.right = "0";
 
-        if (custom) {
+        if (this.custom) {
+            this.valueCustom = document.createElement('div');
+            this.valueCustom.innerText = '+Add';
+            this.valueCustom.classList.add('btn','btn-primary');
+            this.valueCustom.style.position = "absolute";
+            this.valueCustom.style.display = "none";
+            this.valueCustom.style.top = "0";
+            this.valueCustom.style.right = "0";
             this.custom = document.createElement('input');
             this.custom.classList.add('form-control');
             this.custom.setAttribute("name",this.select.getAttribute("name"));
@@ -174,16 +181,19 @@ class wcdSelect {
         this._onValueClearClick = (event) => {
             this.select.value = '';
         };
-        this._onValueCustomClick = (event) => {
-            this.wrapper.before(this.custom);
-            this.wrapper.remove();
-            if (this.onCustom) this.onCustom();
-            this.custom.focus();
-        };
         this.valueClear.addEventListener('click', this._onValueClearClick);
-        this.valueCustom.addEventListener('click', this._onValueCustomClick);
         this.wrapper.appendChild(this.valueWrapper);
-        this.wrapper.appendChild(this.valueCustom);
+
+        if (this.custom) {
+            this._onValueCustomClick = (event) => {
+                this.wrapper.before(this.custom);
+                this.wrapper.remove();
+                if (this.onCustom) this.onCustom();
+                this.custom.focus();
+            };
+            this.valueCustom.addEventListener('click', this._onValueCustomClick);
+            this.wrapper.appendChild(this.valueCustom);
+        }
         if (search) {
             this.search = document.createElement('div');
             this.search.classList.add('search');
@@ -280,13 +290,10 @@ class wcdSelect {
                 this.valueClear.style.display = '';
             }
         }
-        if (this.custom) {
-
-        }
     }
 
     showHideClear() {
-        if (this.required || this.readonly || this.disabled || (this.filter && !this.hasDefaultText) || this.noClear) {
+        if (this.required || this.readonly || this.disabled || (this.filter && !this.hasDefaultText) || (this.list && !this.hasDefaultText) || this.noClear) {
             this.valueClear.style.setProperty('display', 'none', 'important');
         } else {
             if (this.select.value == '') {
@@ -527,7 +534,7 @@ class wcdSelect {
         if (this.active) {
             this.active = false;
             this.drop.style.setProperty('display', 'none', 'important');
-            this.valueCustom.style.setProperty('display', 'none', 'important');
+            if (this.custom) this.valueCustom.style.setProperty('display', 'none', 'important');
             this.showHideClear();
             this.wrapper.classList.remove('select-active');
         } else {
@@ -545,12 +552,12 @@ class wcdSelect {
                 }
 
                 this.drop.style.display = '';
-                this.valueCustom.style.setProperty('display', '');
+                if (this.custom) this.valueCustom.style.setProperty('display', '');
                 this.valueClear.style.setProperty('display', 'none', 'important');
             }
             this.active = true;
             this.wrapper.classList.add('select-active');
-            this.search.firstChild.focus();
+            if (this.search) this.search.firstChild.focus();
         }
     }
 

@@ -505,7 +505,7 @@ class WcdHistory {
     configureDataTables() {
         if (this.pdf === false) {
             document.getElementById('history_table').classList.add('convertTable');
-            if ($.fn.DataTable.isDataTable('#history_table') === false) {
+            if (typeof $ !== 'undefined' && $.fn.DataTable.isDataTable('#history_table') === false) {
                 const dtCallback = (() => {
                     this.reConfigureClamplineHeight();
                 });
@@ -522,10 +522,10 @@ class WcdHistory {
     }
 
     configureDT() {
-        if ($('.convertTable').length == 1) {
-            let headers = $('.convertTable th');
+        if (typeof $ !== 'undefined' && document.querySelector('.convertTable')) {
+            let headers = document.querySelectorAll('.convertTable th');
             let colDefs = [];
-            headers.each(function (ind, header) {
+            headers.forEach(function (header, ind) {
                 colDefs.push({
                     targets: ind,
                     name: header.innerText
